@@ -1,21 +1,27 @@
 name: test
 
 on:
-  push:
-    branches: [main, develop]
   pull_request:
-    branches: [main, develop]
+    types: [closed]
+    branches: [develop, main]
 
 # Least privilege. This job comments on nothing, uploads nothing and pushes nothing, so a
 # read-only token is the whole of what it needs. It does execute the full third-party
 # dependency tree — `uv sync --all-extras` runs build backends, `uv run pytest` imports
-# and runs the result — and the `push:` trigger above is not covered by GitHub's forced
-# read-only token for fork pull requests.
+# and runs the result.
 permissions:
   contents: read
 
 jobs:
   test:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      (github.event.pull_request.base.ref == 'develop' ||
+       (github.event.pull_request.base.ref == 'main' &&
+        github.event.pull_request.head.ref == 'develop' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -28,6 +34,7 @@ jobs:
       # rewrites the SHA and the comment together.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
           # Otherwise the token lands in .git/config, readable by every dependency this
           # job then installs and executes. The tests need the tree, not the token.
           persist-credentials: false
